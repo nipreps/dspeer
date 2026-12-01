@@ -27,7 +27,7 @@
           meta = {
             description = "Peer-to-peer federation of Parquet datasets (node agent)";
             homepage = "https://github.com/nipreps/dspeer";
-            license = pkgs.lib.licenses.asl20;
+            license = pkgs.lib.getLicenseFromSpdxId cargoToml.package.license;
             mainProgram = cargoToml.package.name;
           };
         };
