@@ -2,11 +2,14 @@ use iroh::{Endpoint, EndpointId, endpoint::presets, protocol::Router};
 use iroh_blobs::{BlobsProtocol, store::mem::MemStore, ticket::BlobTicket};
 use iroh_gossip::{api::Event, net::Gossip, proto::TopicId};
 use n0_error::{Result, StdResultExt};
-use sha2::{Digest, Sha256};
-use serde::{Deserialize, Serialize};
-use std::{env, path::{Path, PathBuf}};
 use parquet::file::reader::{FileReader, SerializedFileReader};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::fs::File;
+use std::{
+    env,
+    path::{Path, PathBuf},
+};
 
 use crate::api::{AppState, FetchRequest, serve};
 use std::sync::Arc;
@@ -74,7 +77,9 @@ fn bootstrap_peers_from_env() -> Result<Vec<EndpointId>> {
         if id_str.is_empty() {
             continue;
         }
-        let id: EndpointId = id_str.parse().std_context("Invalid BOOTSTRAP_PEERS entry")?;
+        let id: EndpointId = id_str
+            .parse()
+            .std_context("Invalid BOOTSTRAP_PEERS entry")?;
         peers.push(id);
     }
     Ok(peers)
@@ -105,7 +110,7 @@ fn read_parquet_stats(path: &Path) -> Result<ParquetStats> {
         })
         .collect();
 
-    Ok(ParquetStats{
+    Ok(ParquetStats {
         num_rows: file_meta.num_rows(),
         num_row_groups: metadata.num_row_groups() as i64,
         file_size_bytes,
@@ -115,7 +120,10 @@ fn read_parquet_stats(path: &Path) -> Result<ParquetStats> {
 
 // Scans /data for .parquet files, hashes each one into `store`, and returns the resulting manifest entries.
 // Same scan/hash as `peer()`, just collected into a Vec<ManifestFile> instead of only printing
-async fn build_local_manifest_files(store: &MemStore, endpoint_id: EndpointId) -> Result<Vec<ManifestFile>> {
+async fn build_local_manifest_files(
+    store: &MemStore,
+    endpoint_id: EndpointId,
+) -> Result<Vec<ManifestFile>> {
     let data_dir = PathBuf::from("data");
     let mut entries = tokio::fs::read_dir(&data_dir)
         .await
@@ -123,7 +131,11 @@ async fn build_local_manifest_files(store: &MemStore, endpoint_id: EndpointId) -
 
     let mut files = Vec::new();
 
-    while let Some(entry) = entries.next_entry().await.std_context("Error reading entry")? {
+    while let Some(entry) = entries
+        .next_entry()
+        .await
+        .std_context("Error reading entry")?
+    {
         let path = entry.path();
         if path.extension().and_then(|e| e.to_str()) == Some("parquet") {
             let abs_path = path.canonicalize().std_context("Absolute path not found")?;
@@ -165,7 +177,7 @@ async fn save_peer_manifest(manifest: &Manifest) -> Result<()> {
     let dest = peers_dir.join(format!("{}.json", manifest.institution));
     let json = serde_json::to_string_pretty(manifest).std_context("Error serializing manifest")?;
 
-    tokio::fs::write(&dest,json)
+    tokio::fs::write(&dest, json)
         .await
         .std_context("Unable to write peer manifest")?;
 
@@ -173,7 +185,7 @@ async fn save_peer_manifest(manifest: &Manifest) -> Result<()> {
 }
 
 // peer: single process that simultaneously serves local files and accepts interactive fetch commands.
-// 
+//
 // Configuration is read from the environment
 // INSTITUTION  | required, the name advertised in this node's manifest
 // BOOTSTRAP_PEERS | optional, EndpointIds already in the gossip swarm, leave empty for the first pee
@@ -182,7 +194,8 @@ async fn save_peer_manifest(manifest: &Manifest) -> Result<()> {
 //      - fetch <ticket> | download the file identified by the ticket
 //      - quit           | shutdown
 pub async fn peer() -> Result<()> {
-    let institution = env::var("INSTITUTION").std_context("INSTITUTION environment variable is required")?;
+    let institution =
+        env::var("INSTITUTION").std_context("INSTITUTION environment variable is required")?;
     let bootstrap = bootstrap_peers_from_env()?;
 
     // Shared endpoint and store
@@ -195,7 +208,6 @@ pub async fn peer() -> Result<()> {
     // hash local files
     let blobs = BlobsProtocol::new(&store, None);
 
-    
     println!("File hashing in data/");
     let local_files = build_local_manifest_files(&store, endpoint.id()).await?;
     for f in &local_files {
@@ -216,7 +228,10 @@ pub async fn peer() -> Result<()> {
     // All peer derive the same TopicId from a fixed, shared string
     let topic_id = manifest_topic_id();
 
-    println!("Joining gossip topic with {} bootstrap peer(s)",bootstrap.len());
+    println!(
+        "Joining gossip topic with {} bootstrap peer(s)",
+        bootstrap.len()
+    );
 
     let (sender, mut receiver) = gossip
         .subscribe(topic_id, bootstrap.clone())
@@ -229,7 +244,7 @@ pub async fn peer() -> Result<()> {
 
     let local_manifest = Manifest {
         institution: institution.clone(),
-        files: local_files, 
+        files: local_files,
     };
 
     // Also persist our own manifest locally
@@ -253,7 +268,10 @@ pub async fn peer() -> Result<()> {
 
         match build_local_manifest_files(&gossip_store, gossip_endpoint_id).await {
             Ok(files) => {
-                let manifest = Manifest {institution: gossip_institution.clone(), files};
+                let manifest = Manifest {
+                    institution: gossip_institution.clone(),
+                    files,
+                };
                 if let Err(e) = save_peer_manifest(&manifest).await {
                     eprintln!("Gossip: error saving local manifest: {e}");
                 }
@@ -263,17 +281,17 @@ pub async fn peer() -> Result<()> {
                         if let Err(e) = guard.broadcast(payload.into()).await {
                             eprintln!("Gossip: error broadcasting manifest: {e}");
                         } else {
-                            println! (
+                            println!(
                                 "Gossip: initial manifest broadcast for institution '{}' ({} file(s))",
                                 manifest.institution,
                                 manifest.files.len()
                             );
                         }
                     }
-                    Err(e) => eprintln!("Gossip: error serializing manifest: {e}")
+                    Err(e) => eprintln!("Gossip: error serializing manifest: {e}"),
                 }
             }
-            Err(e) => eprintln!("Gossip: error scanning data/: {e}")
+            Err(e) => eprintln!("Gossip: error scanning data/: {e}"),
         }
 
         // n0_future::StreamExt is required for '.next()' on the gossip receiver.
@@ -336,7 +354,8 @@ pub async fn peer() -> Result<()> {
     tokio::spawn(async move {
         while let Some(req) = fetch_rx.recv().await {
             let result = async {
-                let ticket: iroh_blobs::ticket::BlobTicket = req.ticket
+                let ticket: iroh_blobs::ticket::BlobTicket = req
+                    .ticket
                     .parse()
                     .map_err(|e| format!("Invalid ticket: {e}"))?;
 
@@ -393,21 +412,22 @@ pub async fn peer() -> Result<()> {
 
                 // Download the blob from the provider identified in the ticket
                 match downloader
-                    .download(ticket.hash(),Some(ticket.addr().id))
-                    .await {
-                        Ok(_) => {
-                            //
-                            let filename = format!("{}.parquet", &ticket.hash().to_string()[..16]);
-                            let dest = cache_dir
-                                .canonicalize()
-                                .std_context("Cannot resolve cache/")?
-                                .join(&filename);
-                            match store.blobs().export(ticket.hash(), dest).await {
-                                Ok(_) => println!("-> cache/{filename}"),
-                                Err(e) => println!("Export error: {e}"),
-                            }
+                    .download(ticket.hash(), Some(ticket.addr().id))
+                    .await
+                {
+                    Ok(_) => {
+                        //
+                        let filename = format!("{}.parquet", &ticket.hash().to_string()[..16]);
+                        let dest = cache_dir
+                            .canonicalize()
+                            .std_context("Cannot resolve cache/")?
+                            .join(&filename);
+                        match store.blobs().export(ticket.hash(), dest).await {
+                            Ok(_) => println!("-> cache/{filename}"),
+                            Err(e) => println!("Export error: {e}"),
                         }
-                        Err(e) => println!("Download error: {e}"),
+                    }
+                    Err(e) => println!("Download error: {e}"),
                 }
             }
 
@@ -415,13 +435,19 @@ pub async fn peer() -> Result<()> {
             _ if line == "refresh" => {
                 match build_local_manifest_files(&store, endpoint.id()).await {
                     Ok(files) => {
-                        let manifest = Manifest { institution: institution.clone(), files };
+                        let manifest = Manifest {
+                            institution: institution.clone(),
+                            files,
+                        };
                         match save_peer_manifest(&manifest).await {
                             Ok(_) => match serde_json::to_vec(&manifest) {
                                 Ok(payload) => {
                                     let guard = sender.lock().await;
                                     match guard.broadcast(payload.into()).await {
-                                        Ok(_) => println!("Manifest rebroadcast ({} file(s))", manifest.files.len()),
+                                        Ok(_) => println!(
+                                            "Manifest rebroadcast ({} file(s))",
+                                            manifest.files.len()
+                                        ),
                                         Err(e) => println!("Broadcast error: {e}"),
                                     }
                                 }
@@ -441,7 +467,7 @@ pub async fn peer() -> Result<()> {
 
             // unkown command
             _ if line.is_empty() => {}
-            _ => println!("Unkown command")
+            _ => println!("Unkown command"),
         }
 
         print!("> ")

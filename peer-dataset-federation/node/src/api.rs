@@ -4,7 +4,13 @@
 //  GET /files -> merged manifest
 //  POST /fetch -> trigger an iroh-blobs download by ticket
 
-use axum::{Router,extract::State,http::StatusCode,response::Json,routing::{get, post}};
+use axum::{
+    Router,
+    extract::State,
+    http::StatusCode,
+    response::Json,
+    routing::{get, post},
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{path::PathBuf, sync::Arc};
@@ -39,7 +45,6 @@ async fn health(State(state): State<Arc<AppState>>) -> Json<Value> {
     Json(json!({"status": "ok", "institution": state.institution,}))
 }
 
-
 // GET /files
 // Reads all JSON manifests in data/peers_manifest/ and returns them merged
 // This section was created with the help of Claude chatbot
@@ -48,14 +53,22 @@ async fn files() -> Result<Json<Value>, StatusCode> {
 
     let mut manifests: Vec<Value> = Vec::new();
 
-    let mut entries = tokio::fs::read_dir(&peers_dir).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let mut entries = tokio::fs::read_dir(&peers_dir)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    while let Some(entry) = entries.next_entry().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    while let Some(entry) = entries
+        .next_entry()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
     {
         let path = entry.path();
         if path.extension().and_then(|e| e.to_str()) == Some("json") {
-            let content = tokio::fs::read_to_string(&path).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-            let manifest: Manifest = serde_json::from_str(&content).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+            let content = tokio::fs::read_to_string(&path)
+                .await
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+            let manifest: Manifest =
+                serde_json::from_str(&content).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
             manifests.push(json!(manifest));
         }
     }
@@ -64,7 +77,10 @@ async fn files() -> Result<Json<Value>, StatusCode> {
 
 // POST /fetch
 // Sends the request to node.rs via channel and waits for the result
-async fn fetch(State(state): State<Arc<AppState>>, Json(body): Json<FetchBody>) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+async fn fetch(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<FetchBody>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
     let (reply_br, reply_rx) = tokio::sync::oneshot::channel();
 
     let req = FetchRequest {
@@ -83,13 +99,10 @@ async fn fetch(State(state): State<Arc<AppState>>, Json(body): Json<FetchBody>) 
     // Wait for node.rs to complete the download
     match reply_rx.await {
         Ok(Ok(filename)) => Ok(Json(json!({"path": format!("cache/{}", filename)}))),
-        Ok(Err(e)) => Err((
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({"error": e}))
-        )),
+        Ok(Err(e)) => Err((StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": e})))),
         Err(_) => Err((
             StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({"error": "reply channel dropped"}))
+            Json(json!({"error": "reply channel dropped"})),
         )),
     }
 }
